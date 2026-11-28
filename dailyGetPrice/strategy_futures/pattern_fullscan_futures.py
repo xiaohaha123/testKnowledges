@@ -294,10 +294,13 @@ def plot_fullscan(df, hits, out_png, title, tick):
     mc = mpf.make_marketcolors(up="#d32f2f", down="#2e7d32",
                                edge="inherit", wick="inherit")
     style = mpf.make_mpf_style(base_mpf_style="charles", marketcolors=mc,
-                               rc={"font.sans-serif": ["Microsoft YaHei", "SimHei"]})
-    fig, axes = mpf.plot(pdf, type="candle", style=style, figsize=(16, 8),
+                               rc={"font.sans-serif": ["Microsoft YaHei", "SimHei"],
+                                   "axes.unicode_minus": False})
+    fig, axes = mpf.plot(pdf, type="candle", style=style, figsize=(16, 8.3),
                          returnfig=True, tight_layout=True)
     ax = axes[0]
+    ax.yaxis.tick_left()
+    ax.spines["right"].set_visible(False)
 
     # 按bar分组(调整索引到切片内), 多标低点下方, 空标高点上方
     by_bar = defaultdict(list)

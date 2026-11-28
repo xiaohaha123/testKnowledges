@@ -65,8 +65,7 @@ def _fetch_stock_daily(code: str, start_date: str, end_date: str):
 EARLY_DAYS = 10
 
 
-def _check_one(code, name, start_date, end_date):
-    df = _fetch_stock_daily(code, start_date, end_date)
+def _check_one(code, name, df):
     need = 21 + EARLY_DAYS
     if df is None or len(df) < need:
         return None
@@ -88,7 +87,7 @@ def _check_one(code, name, start_date, end_date):
             if day_close > day_high20:
                 return None
         pct = (cur_close - high20) / high20 * 100
-        return (code, name, latest_date, cur_close, high20, pct, cur_chg)
+        return (code, name, latest_date, cur_close, high20, pct, cur_chg, df)
     return None
 
 
@@ -109,12 +108,10 @@ def _load_cons_from_csv(csv_path: str):
     return codes, name_dict
 
 
-def run_beyond_daily20_2(cons_csv_path: str = None):
+def run_beyond_daily20_2(cons_csv_path: str = None, stock_data: dict = None):
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     today = datetime.date.today()
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    start_date = (today - datetime.timedelta(days=40 + EARLY_DAYS * 2)).strftime("%Y%m%d")
-    end_date = today.strftime("%Y%m%d")
 
     if cons_csv_path and os.path.exists(cons_csv_path):
         print(f"从本地文件读取成分股: {cons_csv_path}")
@@ -130,13 +127,15 @@ def run_beyond_daily20_2(cons_csv_path: str = None):
         name_dict = dict(zip(codes, names))
         codes = [c for c in codes if c.startswith(("00", "60"))]
     total = len(codes)
-    print(f"共 {total} 只成分股, {WORKERS}线程并发检查...\n")
+    print(f"共 {total} 只成分股")
 
-    try:
-        from py_mini_racer import MiniRacer
-        MiniRacer()
-    except Exception:
-        _fetch_stock_daily(codes[0], start_date, end_date)
+    if stock_data is None:
+        from _stock_data import fetch_all_stocks
+        print("自抓数据...")
+        stock_data = fetch_all_stocks(cons_csv_path or CONS_CSV,
+                                      lookback_days=40 + EARLY_DAYS * 2)
+
+    print(f"开始分析 {len(stock_data)} 只股票...\n")
 
     beyond = []
     done = 0
@@ -145,7 +144,10 @@ def run_beyond_daily20_2(cons_csv_path: str = None):
         futures = {}
         for code in codes:
             sname = name_dict.get(code, code)
-            f = pool.submit(_check_one, code, sname, start_date, end_date)
+            df = stock_data.get(code)
+            if df is None:
+                continue
+            f = pool.submit(_check_one, code, sname, df)
             futures[f] = (code, sname)
 
         for f in as_completed(futures):
@@ -163,6 +165,15 @@ def run_beyond_daily20_2(cons_csv_path: str = None):
                 print(f"[{done}/{total}] {code} {sname}  —")
 
     out_path = os.path.join(OUTPUT_DIR, "beyond_daily20_2.md")
+    img_dir = os.path.join(OUTPUT_DIR, "beyond_daily20_2_img")
+    if beyond:
+        os.makedirs(img_dir, exist_ok=True)
+        for f in os.listdir(img_dir):
+            if f.endswith(".png"):
+                try:
+                    os.remove(os.path.join(img_dir, f))
+                except OSError:
+                    pass
     with open(out_path, "w", encoding="utf-8") as f:
         if beyond:
             beyond.sort(key=lambda x: (-x[6], x[3]))
@@ -173,10 +184,25 @@ def run_beyond_daily20_2(cons_csv_path: str = None):
             f.write(f"- 突破股票数: {len(beyond)}\n\n")
             f.write("| 股票代码 | 名称 | 最新日期 | 收盘价 | 当日涨幅 | 20日最高价 | 突破幅度 |\n")
             f.write("| --- | --- | --- | --- | --- | --- | --- |\n")
-            for code, sname, date, close, high, pct, chg in beyond:
+            for code, sname, date, close, high, pct, chg, _ in beyond:
                 f.write(f"| {code} | {sname} | {date} | {close:.2f} | {chg:.2f}% | {high:.2f} | +{pct:.2f}% |\n")
             names = ",".join(sname for _, sname, *_ in beyond)
-            f.write(f"\n**突破股票名称:** {names}\n")
+            f.write(f"\n**突破股票名称:** {names}\n\n")
+            f.write("## 命中股票K线图\n\n")
+            try:
+                from _plot_kline import plot_stock_kline
+                for code, sname, date, close, high, pct, chg, df in beyond:
+                    png_name = f"{code}_{sname}.png"
+                    png_path = os.path.join(img_dir, png_name)
+                    title = f"{code} {sname}  {date}  收盘{close:.2f} 突破+{pct:.2f}%"
+                    try:
+                        plot_stock_kline(df, png_path, title, mark_idx=len(df)-1)
+                        f.write(f"### {code} {sname}\n\n")
+                        f.write(f"![{code} {sname}](beyond_daily20_2_img/{png_name})\n\n")
+                    except Exception as e:
+                        f.write(f"### {code} {sname}\n\n[绘图失败: {e}]\n\n")
+            except ImportError:
+                pass
         else:
             f.write("")
 

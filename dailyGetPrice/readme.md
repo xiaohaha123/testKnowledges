@@ -10,7 +10,9 @@ https://www.shinnytech.com/
 ```
 dailyGetPrice/
 ├── strategy_stocks/
-│   └── get_beyond_daily20.py           # 股票突破20日新高筛选
+│   ├── get_beyond_daily20.py           # 股票突破20日新高筛选(含涨停基因过滤)
+│   ├── get_beyond_daily20_2.py         # 股票突破20日新高筛选(无涨停基因过滤)
+│   └── get_limit_up_then_down.py       # 昨日涨停今日下跌筛选
 └── strategy_futures/
     ├── get_price_futures.py            # 期货日线数据获取 + 主力合约识别
     ├── pattern_fullscan_futures.py     # K线形态扫描
@@ -36,18 +38,49 @@ python -m strategy_futures.get_price_futures --excel    # 额外生成Excel
 python -m strategy_futures.get_price_futures --force    # 强制全量刷新
 ```
 
-### `strategy_stocks/get_beyond_daily20.py` — 股票突破20日新高筛选
+### `strategy_stocks/get_beyond_daily20.py` — 股票突破20日新高筛选(含涨停基因过滤)
 
 扫描沪深主板股票，筛选当天收盘价突破前20日最高价的标的。
 
 - 默认从中证2000成分股中筛选
 - 筛选条件：收盘价 > 20日最高价，且当日涨幅 ≥ 2%，收盘价 ≤ 30元
+- 近10日内未出现过"收盘>前20日最高"（仅抓首次突破，防追高）
+- 前30个交易日内必须出现过涨停（涨幅 ≥ 9.5%，涨停基因过滤）
 - 20线程并发获取数据
-- 输出：`strategy_stocks_output/beyond_daily20.md`（突破股票列表）
+- 输出：`output_stocks/beyond_daily20.md`（突破股票列表）
 
 ```bash
 python -m strategy_stocks.get_beyond_daily20
 python -m strategy_stocks.get_beyond_daily20 000852   # 指定指数代码
+```
+
+### `strategy_stocks/get_beyond_daily20_2.py` — 股票突破20日新高筛选(无涨停基因过滤)
+
+与 `get_beyond_daily20.py` 几乎一致，区别：
+
+- **去掉"前30天有涨停"的涨停基因过滤**
+- 其余条件（突破20日新高、涨幅≥2%、价格≤30元、近10日首破）保持不变
+- 理论上选出的股票是 `get_beyond_daily20.py` 结果的超集
+- 输出：`output_stocks/beyond_daily20_2.md`
+
+```bash
+python -m strategy_stocks.get_beyond_daily20_2
+python -m strategy_stocks.get_beyond_daily20_2 000852   # 指定指数代码
+```
+
+### `strategy_stocks/get_limit_up_then_down.py` — 昨日涨停今日下跌筛选
+
+扫描沪深主板股票，筛选昨日涨停、今日收盘下跌的标的（"涨停后回调"形态）。
+
+- 默认从中证2000成分股中筛选
+- 筛选条件：昨日涨幅 ≥ 9.5%（涨停），今日收盘 < 昨日收盘（下跌）
+- 涨停与下跌均基于前复权日线计算
+- 按今日跌幅升序排列（跌得少的靠前）
+- 输出：`output_stocks/limit_up_then_down.md`
+
+```bash
+python -m strategy_stocks.get_limit_up_then_down
+python -m strategy_stocks.get_limit_up_then_down 000852   # 指定指数代码
 ```
 
 ### `strategy_futures/daily_20_latest_open_futures.py` — 最新开仓信号汇总
@@ -76,8 +109,53 @@ python daily_20_latest_open_futures.py output_futures/futures_main_daily_2026073
 python pattern_fullscan_futures.py output_futures/futures_main_daily_20260708.csv
 ```
 
+## Web 界面
+
+提供浏览器交互界面，一键或单独执行所有策略，并在线查看 md 结果报告。
+
+### 目录结构
+
+```
+dailyGetPrice/
+└── webapp/
+    ├── app.py              # Flask 后端
+    └── templates/
+        └── index.html      # 前端界面
+```
+
+### 使用方法
+
+```bash
+# 1. 安装依赖（首次）
+pip install flask
+
+# 2. 启动服务
+python webapp/app.py
+
+# 3. 浏览器打开
+http://127.0.0.1:5000
+```
+
+### 界面功能
+
+界面分为「股票策略」「期货策略」两个主页 Tab：
+
+| Tab | 包含策略 |
+|---|---|
+| 股票策略 | 突破20日新高(含涨停基因)、突破20日新高(无涨停基因)、昨日涨停今日下跌 |
+| 期货策略 | 期货日线数据获取、K线形态扫描、海龟最新开仓信号 |
+
+操作说明：
+
+- **单独执行**：每个策略右侧"执行"按钮
+- **一键执行**：页面顶部"一键执行所有XX策略"按钮
+- **运行日志**：执行时实时流式输出到底部黑框（带语法着色）
+- **结果查看**：右侧下拉框选 md 文件 → 自动渲染（表格、图片都支持）
+
+期货页一键执行时，`get_price_futures` 跑完后会自动用最新的 `futures_main_daily_*.csv` 喂给 `pattern_fullscan` 和 `daily_20_latest_open`，无需手动指定参数。
+
 ## 依赖
 
 ```bash
-pip install akshare pandas openpyxl mplfinance matplotlib
+pip install akshare pandas openpyxl mplfinance matplotlib flask
 ```

@@ -310,6 +310,7 @@ def run_latest_open(master_csv_path: str, output_dir: str = None):
 
     last5_dates = sorted(all_dates)[-5:]
     recent_rows = []
+    recent_meta = []
     for r in holding_profit + holding_loss:
         if r[3] in last5_dates:
             recent_rows.append(r)
@@ -328,6 +329,48 @@ def run_latest_open(master_csv_path: str, output_dir: str = None):
         lines.append("")
         lines.append(f"| | | | | | **合计** | **{total_float:,.2f}** | | |")
         lines.append("")
+        # 为每个最近开仓品种绘制K线图
+        img_dir = os.path.join(output_dir, "latest_open_img")
+        if os.path.isdir(img_dir):
+            for f in os.listdir(img_dir):
+                if f.endswith(".png"):
+                    try:
+                        os.remove(os.path.join(img_dir, f))
+                    except OSError:
+                        pass
+        os.makedirs(img_dir, exist_ok=True)
+        lines.append("### 最近开仓品种K线图")
+        lines.append("")
+        try:
+            from strategy_futures._plot_kline import plot_futures_kline
+            for r in recent_rows:
+                code, vname, d, entry_date = r[0], r[1], r[2], r[3]
+                bars = load_variety_bars_from_master(master_csv_path, code)
+                if not bars:
+                    continue
+                # 找到开仓日在 bars 中的索引
+                mark_idx = None
+                for i, b in enumerate(bars):
+                    if b.date == entry_date:
+                        mark_idx = i
+                        break
+                png_name = f"{code}_{vname}.png"
+                png_path = os.path.join(img_dir, png_name)
+                title = f"{code} {vname}  {d}  开仓日{entry_date}  开仓价{r[4]}"
+                try:
+                    plot_futures_kline(bars, png_path, title,
+                                       mark_idx=mark_idx, mark_direction=d)
+                    lines.append(f"#### {code} {vname}")
+                    lines.append("")
+                    lines.append(f"![{code} {vname}](latest_open_img/{png_name})")
+                    lines.append("")
+                except Exception as e:
+                    lines.append(f"#### {code} {vname}")
+                    lines.append("")
+                    lines.append(f"[绘图失败: {e}]")
+                    lines.append("")
+        except ImportError:
+            pass
     else:
         lines.append("## 最近5个交易日开仓汇总")
         lines.append("")

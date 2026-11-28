@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>dailyGetPrice 策略运行平台</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+    background: #f4f6f8; color: #2c3e50; min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3c72, #2a5298);
+    color: #fff; padding: 18px 24px; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  }
+  header h1 { font-size: 22px; font-weight: 600; }
+  header .sub { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+  .tabs {
+    background: #fff; padding: 0 24px; border-bottom: 1px solid #e1e8ed;
+    display: flex; gap: 4px;
+  }
+  .tab-btn {
+    padding: 14px 22px; border: none; background: transparent; cursor: pointer;
+    font-size: 15px; color: #5a6a7a; border-bottom: 3px solid transparent;
+    transition: all 0.2s;
+  }
+  .tab-btn:hover { color: #2a5298; }
+  .tab-btn.active { color: #2a5298; border-bottom-color: #2a5298; font-weight: 600; }
+  .tab-btn .badge {
+    background: #e74c3c; color: #fff; border-radius: 10px;
+    padding: 1px 7px; font-size: 12px; margin-left: 6px;
+  }
+  .page { display: none; padding: 24px; }
+  .page.active { display: block; }
+  .layout {
+    display: grid; grid-template-columns: 380px 1fr; gap: 20px;
+  }
+  .panel {
+    background: #fff; border-radius: 8px; padding: 18px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06); margin-bottom: 16px;
+  }
+  .panel h3 {
+    font-size: 15px; color: #2c3e50; margin-bottom: 12px;
+    padding-bottom: 8px; border-bottom: 1px solid #eee;
+  }
+  .btn {
+    padding: 8px 14px; border: none; border-radius: 4px; cursor: pointer;
+    font-size: 13px; transition: all 0.2s; font-family: inherit;
+  }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: #2a5298; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #1e3c72; }
+  .btn-success { background: #27ae60; color: #fff; }
+  .btn-success:hover:not(:disabled) { background: #219a52; }
+  .btn-run { background: #3498db; color: #fff; padding: 6px 12px; font-size: 12px; }
+  .btn-run:hover:not(:disabled) { background: #2980b9; }
+  .btn-run.running { background: #e67e22; }
+  .btn-all {
+    width: 100%; padding: 12px; font-size: 14px; font-weight: 600;
+    margin-bottom: 14px;
+  }
+  .strategy-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border: 1px solid #eef1f4; border-radius: 6px;
+    margin-bottom: 8px; background: #fafbfc;
+  }
+  .strategy-item.running { border-color: #e67e22; background: #fff8f0; }
+  .strategy-item .info { flex: 1; }
+  .strategy-item .name { font-size: 14px; color: #2c3e50; font-weight: 500; }
+  .strategy-item .script { font-size: 11px; color: #95a5a6; margin-top: 2px; }
+  .status-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: #bdc3c7; margin-right: 8px;
+  }
+  .status-dot.idle { background: #bdc3c7; }
+  .status-dot.running { background: #e67e22; animation: pulse 1s infinite; }
+  .status-dot.done { background: #27ae60; }
+  .status-dot.error { background: #e74c3c; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+  .log-box {
+    background: #1e1e1e; color: #d4d4d4; font-family: "Consolas", "Monaco", monospace;
+    font-size: 12px; padding: 14px; border-radius: 6px;
+    height: 360px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  .log-box .line-cmd { color: #569cd6; }
+  .log-box .line-err { color: #f44747; }
+  .log-box .line-ok { color: #6a9955; }
+  .log-box .line-sep { color: #888; }
+  .result-select {
+    width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;
+    font-size: 13px; margin-bottom: 12px; background: #fff;
+  }
+  .md-view {
+    background: #fff; padding: 22px 28px; border-radius: 6px;
+    min-height: 400px; max-height: 700px; overflow-y: auto;
+    border: 1px solid #eef1f4; line-height: 1.7;
+  }
+  .md-view h1 { font-size: 22px; margin: 16px 0 10px; color: #1a3a6b; border-bottom: 2px solid #eee; padding-bottom: 6px; }
+  .md-view h2 { font-size: 18px; margin: 14px 0 8px; color: #2a5298; }
+  .md-view h3 { font-size: 15px; margin: 12px 0 6px; color: #34495e; }
+  .md-view p { margin: 8px 0; }
+  .md-view table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 13px; }
+  .md-view th, .md-view td { border: 1px solid #ddd; padding: 6px 10px; text-align: left; }
+  .md-view th { background: #f5f7fa; font-weight: 600; }
+  .md-view tr:nth-child(even) { background: #fafbfc; }
+  .md-view code { background: #f4f6f8; padding: 2px 5px; border-radius: 3px; font-size: 12px; color: #c7254e; }
+  .md-view img { max-width: 100%; margin: 10px 0; border: 1px solid #eee; border-radius: 4px; }
+  .md-view strong { color: #c0392b; }
+  .md-view ul, .md-view ol { margin: 8px 0 8px 22px; }
+  .md-view li { margin: 4px 0; }
+  .md-view a { color: #2a5298; }
+  .empty { text-align: center; color: #95a5a6; padding: 60px 20px; font-size: 14px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .meta-info { font-size: 12px; color: #95a5a6; }
+  .refresh-btn { padding: 6px 10px; font-size: 12px; background: #ecf0f1; color: #2c3e50; border: 1px solid #ddd; }
+  .refresh-btn:hover { background: #d6dbdf; }
+</style>
+</head>
+<body>
+<header>
+  <h1>dailyGetPrice 策略运行平台</h1>
+  <div class="sub">股票 / 期货 量化策略一键执行与结果查看</div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" data-tab="stocks">股票策略 <span class="badge" id="badge-stocks">0</span></button>
+  <button class="tab-btn" data-tab="futures">期货策略 <span class="badge" id="badge-futures">0</span></button>
+</div>
+
+<!-- 股票页 -->
+<div class="page active" id="page-stocks">
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <h3>股票策略</h3>
+        <button class="btn btn-success btn-all" id="btn-all-stocks">一键执行所有股票策略</button>
+        <div id="list-stocks">
+          <div class="strategy-item" id="item-stocks-beyond_daily20">
+            <div class="info">
+              <div class="name"><span class="status-dot idle" id="dot-stocks-beyond_daily20"></span>突破20日新高(含涨停基因)</div>
+              <div class="script">get_beyond_daily20.py</div>
+            </div>
+            <button class="btn btn-run" id="btn-stocks-beyond_daily20" onclick="runOne('stocks','beyond_daily20')">单独执行</button>
+          </div>
+          <div class="strategy-item" id="item-stocks-beyond_daily20_2">
+            <div class="info">
+              <div class="name"><span class="status-dot idle" id="dot-stocks-beyond_daily20_2"></span>突破20日新高(无涨停基因)</div>
+              <div class="script">get_beyond_daily20_2.py</div>
+            </div>
+            <button class="btn btn-run" id="btn-stocks-beyond_daily20_2" onclick="runOne('stocks','beyond_daily20_2')">单独执行</button>
+          </div>
+          <div class="strategy-item" id="item-stocks-limit_up_then_down">
+            <div class="info">
+              <div class="name"><span class="status-dot idle" id="dot-stocks-limit_up_then_down"></span>昨日涨停今日下跌</div>
+              <div class="script">get_limit_up_then_down.py</div>
+            </div>
+            <button class="btn btn-run" id="btn-stocks-limit_up_then_down" onclick="runOne('stocks','limit_up_then_down')">单独执行</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>运行日志 <button class="btn refresh-btn" style="float:right;" onclick="clearLog('stocks')">清空日志</button></h3>
+        <div class="log-box" id="log-stocks"><span class="line-sep">等待执行...</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>结果查看</h3>
+        <div class="toolbar">
+          <select class="result-select" id="sel-stocks">
+            <option value="">-- 选择结果文件 --</option>
+          </select>
+          <button class="btn refresh-btn" onclick="loadResults('stocks')">刷新</button>
+          <span class="meta-info" id="meta-stocks"></span>
+        </div>
+        <div class="md-view" id="md-stocks">
+          <div class="empty">选择左侧结果文件查看内容</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 期货页 -->
+<div class="page" id="page-futures">
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <h3>期货策略</h3>
+        <button class="btn btn-success btn-all" id="btn-all-futures">一键执行所有期货策略</button>
+        <div id="list-futures">
+          <div class="strategy-item" id="item-futures-pattern_fullscan">
+            <div class="info">
+              <div class="name"><span class="status-dot idle" id="dot-futures-pattern_fullscan"></span>K线形态扫描</div>
+              <div class="script">pattern_fullscan_futures.py (前置: get_price_futures.py)</div>
+            </div>
+            <button class="btn btn-run" id="btn-futures-pattern_fullscan" onclick="runOne('futures','pattern_fullscan')">单独执行</button>
+          </div>
+          <div class="strategy-item" id="item-futures-daily_20_latest_open">
+            <div class="info">
+              <div class="name"><span class="status-dot idle" id="dot-futures-daily_20_latest_open"></span>海龟最新开仓信号</div>
+              <div class="script">daily_20_latest_open_futures.py (前置: get_price_futures.py)</div>
+            </div>
+            <button class="btn btn-run" id="btn-futures-daily_20_latest_open" onclick="runOne('futures','daily_20_latest_open')">单独执行</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>运行日志 <button class="btn refresh-btn" style="float:right;" onclick="clearLog('futures')">清空日志</button></h3>
+        <div class="log-box" id="log-futures"><span class="line-sep">等待执行...</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>结果查看</h3>
+        <div class="toolbar">
+          <select class="result-select" id="sel-futures">
+            <option value="">-- 选择结果文件 --</option>
+          </select>
+          <button class="btn refresh-btn" onclick="loadResults('futures')">刷新</button>
+          <span class="meta-info" id="meta-futures"></span>
+        </div>
+        <div class="md-view" id="md-futures">
+          <div class="empty">选择左侧结果文件查看内容</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STRATEGIES = { stocks: [], futures: [] };
+const RUN_STATE = { stocks: {}, futures: {} };
+
+// Tab 切换
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('page-' + tab).classList.add('active');
+  });
+});
+
+// 加载策略列表
+async function loadStrategies() {
+  const res = await fetch('/api/strategies');
+  const data = await res.json();
+  STRATEGIES.stocks = data.stocks;
+  STRATEGIES.futures = data.futures;
+  document.getElementById('badge-stocks').textContent = data.stocks.length;
+  document.getElementById('badge-futures').textContent = data.futures.length;
+  renderStrategies('stocks');
+  renderStrategies('futures');
+}
+
+function renderStrategies(tab) {
+  const container = document.getElementById('list-' + tab);
+  container.innerHTML = '';
+  STRATEGIES[tab].forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'strategy-item';
+    div.id = `item-${tab}-${s.id}`;
+    div.innerHTML = `
+      <div class="info">
+        <div class="name"><span class="status-dot idle" id="dot-${tab}-${s.id}"></span>${s.name}</div>
+        <div class="script">${s.script}</div>
+      </div>
+      <button class="btn btn-run" id="btn-${tab}-${s.id}" onclick="runOne('${tab}','${s.id}')">执行</button>
+    `;
+    container.appendChild(div);
+  });
+}
+
+// 执行单个策略
+async function runOne(tab, sid) {
+  await startTask(tab, sid, false);
+}
+
+// 一键执行
+async function runAll(tab) {
+  const allBtn = document.getElementById(`btn-all-${tab}`);
+  if (allBtn && allBtn.disabled) {
+    appendLog(tab, '[跳过] 一键执行已在运行中, 请等待完成\n', 'err');
+    return;
+  }
+  // 一键按钮禁用, 所有单独按钮也禁用
+  if (allBtn) {
+    allBtn.disabled = true;
+    allBtn.classList.add('running');
+    allBtn.textContent = '运行中...';
+  }
+  appendLog(tab, `\n\n${'='.repeat(60)}\n>>> 一键执行开始\n${'='.repeat(60)}\n`, 'sep');
+
+  try {
+    const res = await fetch(`/api/start_all/${tab}`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    // 股票: 共享数据模式, 单个 task_id 统一轮询
+    if (data.shared && data.task_id) {
+      // 如果是 skipped (已有相同任务在跑), 只纳入轮询, 不重置按钮
+      if (!data.skipped) {
+        const btns = document.querySelectorAll(`#list-${tab} .btn-run`);
+        btns.forEach(b => { b.disabled = true; b.classList.add('running'); b.textContent = '运行中'; });
+        const dots = document.querySelectorAll(`#list-${tab} .status-dot`);
+        dots.forEach(d => d.className = 'status-dot running');
+        appendLog(tab, `[启动] 一键执行(共享数据)\n`, 'sep');
+      } else {
+        appendLog(tab, `[跳过] 一键执行已在运行中, 纳入轮询\n`, 'sep');
+      }
+      // 单一轮询
+      await pollOneTask(tab, data.task_id, '一键执行', true, null);
+      appendLog(tab, `\n[一键执行全部完成]\n`, 'ok');
+      if (allBtn) {
+        allBtn.disabled = false;
+        allBtn.classList.remove('running');
+        allBtn.textContent = tab === 'stocks' ? '一键执行所有股票策略' : '一键执行所有期货策略';
+      }
+      // 恢复所有单独按钮
+      const btns2 = document.querySelectorAll(`#list-${tab} .btn-run`);
+      btns2.forEach(b => { b.disabled = false; b.classList.remove('running'); b.textContent = '单独执行'; });
+      const dots2 = document.querySelectorAll(`#list-${tab} .status-dot`);
+      dots2.forEach(d => d.className = 'status-dot idle');
+      loadResults(tab);
+      return;
+    }
+
+    // 期货: 多 task 并发轮询
+    const tasks = data.tasks || [];
+    const pollers = [];
+    for (const t of tasks) {
+      if (t.skipped) {
+        appendLog(tab, `[跳过] ${t.name} (已在运行中)\n`, 'sep');
+        if (t.task_id) {
+          pollers.push(pollOneTask(tab, t.task_id, t.name, false, t.sid));
+        }
+        continue;
+      }
+      const btn = document.getElementById(`btn-${tab}-${t.sid}`);
+      const dot = document.getElementById(`dot-${tab}-${t.sid}`);
+      const item = document.getElementById(`item-${tab}-${t.sid}`);
+      if (btn) { btn.disabled = true; btn.classList.add('running'); btn.textContent = '运行中'; }
+      if (dot) { dot.className = 'status-dot running'; }
+      if (item) { item.classList.add('running'); }
+      appendLog(tab, `[启动] ${t.name}\n`, 'sep');
+      if (t.task_id) {
+        pollers.push(pollOneTask(tab, t.task_id, t.name, false, t.sid));
+      }
+    }
+
+    await Promise.all(pollers);
+    appendLog(tab, `\n[一键执行全部完成]\n`, 'ok');
+    if (allBtn) {
+      allBtn.disabled = false;
+      allBtn.classList.remove('running');
+      allBtn.textContent = tab === 'stocks' ? '一键执行所有股票策略' : '一键执行所有期货策略';
+    }
+    loadResults(tab);
+  } catch (e) {
+    appendLog(tab, '\n[一键执行启动失败] ' + e.message + '\n', 'err');
+    if (allBtn) {
+      allBtn.disabled = false;
+      allBtn.classList.remove('running');
+      allBtn.textContent = tab === 'stocks' ? '一键执行所有股票策略' : '一键执行所有期货策略';
+    }
+  }
+}
+
+// 轮询单个任务, 完成后恢复对应按钮
+function pollOneTask(tab, taskId, name, isAll, sid) {
+  return new Promise((resolve) => {
+    let pollCount = 0;
+    const pollInterval = setInterval(async () => {
+      pollCount++;
+      try {
+        const res = await fetch(`/api/poll/${taskId}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        (data.lines || []).forEach(line => appendLog(tab, line));
+        if (data.done) {
+          clearInterval(pollInterval);
+          appendLog(tab, `\n[${name} 完成, 耗时 ${data.elapsed}秒]\n`, 'ok');
+          // 恢复该策略的按钮
+          if (sid) {
+            const btn = document.getElementById(`btn-${tab}-${sid}`);
+            const dot = document.getElementById(`dot-${tab}-${sid}`);
+            const item = document.getElementById(`item-${tab}-${sid}`);
+            if (btn) { btn.disabled = false; btn.classList.remove('running'); btn.textContent = '单独执行'; }
+            if (dot) { dot.className = 'status-dot idle'; }
+            if (item) { item.classList.remove('running'); }
+          }
+          resolve();
+        }
+      } catch (e) {
+        clearInterval(pollInterval);
+        appendLog(tab, `\n[${name} 轮询错误 #${pollCount}] ${e.message}\n`, 'err');
+        if (sid) {
+          const btn = document.getElementById(`btn-${tab}-${sid}`);
+          const dot = document.getElementById(`dot-${tab}-${sid}`);
+          const item = document.getElementById(`item-${tab}-${sid}`);
+          if (btn) { btn.disabled = false; btn.classList.remove('running'); btn.textContent = '单独执行'; }
+          if (dot) { dot.className = 'status-dot idle'; }
+          if (item) { item.classList.remove('running'); }
+        }
+        resolve();
+      }
+    }, 1000);
+  });
+}
+
+async function startTask(tab, sid, isAll) {
+  const logBox = document.getElementById('log-' + tab);
+  const allBtn = document.getElementById(`btn-all-${tab}`);
+  // 一键执行时禁用一键按钮, 防止重复点击
+  if (isAll && allBtn) {
+    if (allBtn.disabled) {
+      appendLog(tab, '[跳过] 一键执行已在运行中, 请等待完成\n', 'err');
+      return;
+    }
+    allBtn.disabled = true;
+    allBtn.classList.add('running');
+    allBtn.textContent = '运行中...';
+  }
+  // 追加分隔线, 不清空已有日志(支持同时查看多个任务)
+  appendLog(tab, `\n\n${'='.repeat(60)}\n>>> 新任务开始\n${'='.repeat(60)}\n`, 'sep');
+  if (isAll) {
+    const btns = document.querySelectorAll(`#list-${tab} .btn-run`);
+    btns.forEach(b => { b.disabled = true; b.classList.add('running'); b.textContent = '运行中'; });
+    const dots = document.querySelectorAll(`#list-${tab} .status-dot`);
+    dots.forEach(d => d.className = 'status-dot running');
+  } else {
+    const btn = document.getElementById(`btn-${tab}-${sid}`);
+    const dot = document.getElementById(`dot-${tab}-${sid}`);
+    const item = document.getElementById(`item-${tab}-${sid}`);
+    if (btn) { btn.disabled = true; btn.classList.add('running'); btn.textContent = '运行中'; }
+    if (dot) { dot.className = 'status-dot running'; }
+    if (item) { item.classList.add('running'); }
+  }
+
+  const url = isAll ? `/api/start_all/${tab}` : `/api/start/${tab}/${sid}`;
+  let taskId;
+  try {
+    appendLog(tab, `>>> 发起请求: ${url}\n`, 'sep');
+    const res = await fetch(url);
+    appendLog(tab, `<<< HTTP ${res.status} ${res.statusText}\n`, 'sep');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    taskId = data.task_id;
+    appendLog(tab, `>>> 任务已启动, task_id=${taskId}, 开始轮询...\n`, 'sep');
+  } catch (e) {
+    appendLog(tab, '\n[启动失败] ' + e.message + '\n', 'err');
+    appendLog(tab, '排查: 请确认访问地址是 http://127.0.0.1:5000 (不能用 file:// 打开)\n', 'err');
+    appendLog(tab, '       请确认 Flask 服务正在运行 (终端没退出)\n', 'err');
+    appendLog(tab, '       按 F12 打开开发者工具 Console 查看详细错误\n', 'err');
+    resetButtons(tab, sid, isAll);
+    return;
+  }
+
+  // 轮询获取日志
+  let pollCount = 0;
+  const pollInterval = setInterval(async () => {
+    pollCount++;
+    try {
+      const res = await fetch(`/api/poll/${taskId}`);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      (data.lines || []).forEach(line => appendLog(tab, line));
+      if (data.done) {
+        clearInterval(pollInterval);
+        appendLog(tab, `\n[完成, 耗时 ${data.elapsed}秒]\n`, 'ok');
+        resetButtons(tab, sid, isAll);
+        loadResults(tab);
+      }
+    } catch (e) {
+      clearInterval(pollInterval);
+      appendLog(tab, `\n[轮询错误 #${pollCount}] ${e.message}\n`, 'err');
+      resetButtons(tab, sid, isAll);
+    }
+  }, 1000);
+}
+
+function resetButtons(tab, sid, isAll) {
+  if (isAll) {
+    const btns = document.querySelectorAll(`#list-${tab} .btn-run`);
+    btns.forEach(b => { b.disabled = false; b.classList.remove('running'); b.textContent = '单独执行'; });
+    const dots = document.querySelectorAll(`#list-${tab} .status-dot`);
+    dots.forEach(d => d.className = 'status-dot idle');
+    const items = document.querySelectorAll(`#list-${tab} .strategy-item`);
+    items.forEach(i => i.classList.remove('running'));
+    const allBtn = document.getElementById(`btn-all-${tab}`);
+    if (allBtn) {
+      allBtn.disabled = false;
+      allBtn.classList.remove('running');
+      allBtn.textContent = tab === 'stocks' ? '一键执行所有股票策略' : '一键执行所有期货策略';
+    }
+  } else {
+    const btn = document.getElementById(`btn-${tab}-${sid}`);
+    const dot = document.getElementById(`dot-${tab}-${sid}`);
+    const item = document.getElementById(`item-${tab}-${sid}`);
+    if (btn) { btn.disabled = false; btn.classList.remove('running'); btn.textContent = '单独执行'; }
+    if (dot) { dot.className = 'status-dot idle'; }
+    if (item) { item.classList.remove('running'); }
+  }
+}
+
+function clearLog(tab) {
+  const logBox = document.getElementById('log-' + tab);
+  logBox.innerHTML = '<span class="line-sep">日志已清空</span>';
+}
+
+const MAX_LOG_CHILDREN = 2000;
+function appendLog(tab, text, cls) {
+  const logBox = document.getElementById('log-' + tab);
+  if (logBox.querySelector('.line-sep') && logBox.children.length === 1 && logBox.textContent.includes('等待执行')) {
+    logBox.innerHTML = '';
+  }
+  const span = document.createElement('span');
+  let c = cls;
+  if (!c) {
+    if (text.startsWith('$')) c = 'cmd';
+    else if (text.includes('FAIL') || text.includes('错误') || text.includes('异常') || text.includes('退出码 1')) c = 'err';
+    else if (text.includes('OK') || text.includes('完成') || text.includes('退出码 0')) c = 'ok';
+    else if (text.startsWith('==') || text.startsWith('>>>')) c = 'sep';
+  }
+  if (c) span.className = 'line-' + c;
+  span.textContent = text;
+  logBox.appendChild(span);
+  // 超过上限时丢弃最旧的日志, 保证浏览器流畅
+  while (logBox.children.length > MAX_LOG_CHILDREN) {
+    logBox.removeChild(logBox.firstChild);
+  }
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+// 加载结果文件列表
+async function loadResults(tab) {
+  const sel = document.getElementById('sel-' + tab);
+  const res = await fetch(`/api/results/${tab}`);
+  const data = await res.json();
+  sel.innerHTML = '<option value="">-- 选择结果文件 --</option>';
+  data.files.forEach(f => {
+    const opt = document.createElement('option');
+    opt.value = f.path;
+    const time = new Date(f.mtime * 1000).toLocaleString('zh-CN', { hour12: false });
+    opt.textContent = `${f.name}  (${time}, ${(f.size/1024).toFixed(1)}KB)`;
+    sel.appendChild(opt);
+  });
+}
+
+// 选择结果文件 -> 显示
+document.getElementById('sel-stocks').addEventListener('change', e => showMd('stocks', e.target.value));
+document.getElementById('sel-futures').addEventListener('change', e => showMd('futures', e.target.value));
+
+async function showMd(tab, path) {
+  const mdBox = document.getElementById('md-' + tab);
+  const meta = document.getElementById('meta-' + tab);
+  if (!path) {
+    mdBox.innerHTML = '<div class="empty">选择左侧结果文件查看内容</div>';
+    meta.textContent = '';
+    return;
+  }
+  mdBox.innerHTML = '<div class="empty">加载中...</div>';
+  try {
+    const res = await fetch(`/api/md?path=${encodeURIComponent(path)}`);
+    const data = await res.json();
+    if (data.error) {
+      mdBox.innerHTML = `<div class="empty">错误: ${data.error}</div>`;
+      return;
+    }
+    // 后端已把相对路径图片转成 /api/preview_image URL, 直接渲染即可
+    const html = marked.parse(data.content || '(空文件)');
+    mdBox.innerHTML = html;
+    const fname = path.split(/[\\\/]/).pop();
+    meta.textContent = `文件: ${fname}`;
+  } catch (e) {
+    mdBox.innerHTML = `<div class="empty">加载失败: ${e.message}</div>`;
+  }
+}
+
+document.getElementById('btn-all-stocks').addEventListener('click', () => runAll('stocks'));
+document.getElementById('btn-all-futures').addEventListener('click', () => runAll('futures'));
+
+// 启动
+loadStrategies();
+loadResults('stocks');
+loadResults('futures');
+
+// 页面加载时检查是否有正在运行的任务 (刷新后恢复)
+async function checkRunningTasks() {
+  try {
+    const res = await fetch('/api/running');
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const tab of ['stocks', 'futures']) {
+      const info = data[tab];
+      if (!info) continue;
+      appendLog(tab, `\n[检测到运行中任务] ${info.name} (已运行${info.elapsed}秒), 恢复轮询...\n`, 'sep');
+      // 恢复按钮状态
+      if (info.is_all) {
+        const btns = document.querySelectorAll(`#list-${tab} .btn-run`);
+        btns.forEach(b => { b.disabled = true; b.classList.add('running'); b.textContent = '运行中'; });
+        const dots = document.querySelectorAll(`#list-${tab} .status-dot`);
+        dots.forEach(d => d.className = 'status-dot running');
+        const allBtn = document.getElementById(`btn-all-${tab}`);
+        if (allBtn) { allBtn.disabled = true; allBtn.classList.add('running'); allBtn.textContent = '运行中...'; }
+      } else if (info.sid) {
+        const btn = document.getElementById(`btn-${tab}-${info.sid}`);
+        const dot = document.getElementById(`dot-${tab}-${info.sid}`);
+        const item = document.getElementById(`item-${tab}-${info.sid}`);
+        if (btn) { btn.disabled = true; btn.classList.add('running'); btn.textContent = '运行中'; }
+        if (dot) { dot.className = 'status-dot running'; }
+        if (item) { item.classList.add('running'); }
+      }
+      // 恢复轮询
+      resumePolling(tab, info.task_id, info.is_all, info.sid);
+    }
+  } catch (e) {
+    console.log('检查运行任务失败:', e);
+  }
+}
+
+function resumePolling(tab, taskId, isAll, sid) {
+  let pollCount = 0;
+  const pollInterval = setInterval(async () => {
+    pollCount++;
+    try {
+      const res = await fetch(`/api/poll/${taskId}`);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      (data.lines || []).forEach(line => appendLog(tab, line));
+      if (data.done) {
+        clearInterval(pollInterval);
+        appendLog(tab, `\n[任务完成, 耗时 ${data.elapsed}秒]\n`, 'ok');
+        resetButtons(tab, sid, isAll);
+        loadResults(tab);
+      }
+    } catch (e) {
+      clearInterval(pollInterval);
+      appendLog(tab, `\n[轮询错误 #${pollCount}] ${e.message}\n`, 'err');
+      resetButtons(tab, sid, isAll);
+    }
+  }, 1000);
+}
+
+checkRunningTasks();
+</script>
+</body>
+</html>
