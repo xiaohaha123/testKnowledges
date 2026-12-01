@@ -212,7 +212,9 @@ def _worker_shared_stocks(task_id, strategies):
                 spec = importlib.util.spec_from_file_location(mod_name, script_path)
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)
-                run_fn = getattr(mod, f"run_{mod_name}")
+                # 函数名: 去掉文件名的 get_ 前缀, 如 get_beyond_daily20 -> run_beyond_daily20
+                fn_name = "run_" + mod_name[4:] if mod_name.startswith("get_") else "run_" + mod_name
+                run_fn = getattr(mod, fn_name)
                 import io
                 import contextlib
                 buf = io.StringIO()
