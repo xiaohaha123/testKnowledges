@@ -595,8 +595,24 @@ def main():
                     success.append(tag)
                     continue
 
-                append_metastock_rows(new_rows, csv_path, code_column="合约代码")
-                print(f"[{idx}/{len(target)}] {tag}  INC  +{len(new_rows)} 行  {csv_latest}→{new_rows['日期'].iloc[-1]}  合约 {current_contract}")
+                # 读旧数据合并去重, 避免重复追加 (修复 inc 模式重复 bug)
+                old_df = load_metastock_df(csv_path)
+                if old_df is not None and len(old_df) > 0:
+                    combined_inc = old_df[["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量"]].copy()
+                    combined_inc.columns = ["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量"]
+                    new_subset = new_rows[["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量"]].copy()
+                    combined_inc = combined_inc._append(new_subset, ignore_index=True)
+                    combined_inc = combined_inc.drop_duplicates(subset=["日期"], keep="last")
+                    combined_inc = combined_inc.sort_values(["日期"], kind="mergesort").reset_index(drop=True)
+                    combined_inc.insert(0, "合约代码", current_contract)
+                    combined_inc.insert(0, "品种代码", code)
+                    combined_inc.insert(1, "品种名称", name)
+                    combined_inc["持仓量"] = 0
+                    write_metastock_csv(combined_inc, csv_path, code_column="合约代码")
+                    print(f"[{idx}/{len(target)}] {tag}  INC  +{len(new_rows)} 行(去重后{len(combined_inc)}行)  {csv_latest}→{new_rows['日期'].iloc[-1]}  合约 {current_contract}")
+                else:
+                    append_metastock_rows(new_rows, csv_path, code_column="合约代码")
+                    print(f"[{idx}/{len(target)}] {tag}  INC  +{len(new_rows)} 行  {csv_latest}→{new_rows['日期'].iloc[-1]}  合约 {current_contract}")
                 meta[code] = current_contract
                 success.append(tag)
                 continue
